@@ -1,10 +1,3 @@
-Spotify Theme Studio 0.1.0 is the first release.
+Spotify Theme Studio 0.1.1 updates the screenshots and install guide for Spotify You's three colour schemes. The app itself is unchanged from 0.1.0.
 
-## Highlights
-
-- Preview every installed Spicetify theme and colour scheme, then apply it with one button
-- Edit colours from the preview; the Studio saves them as a separate custom copy
-- Switch Apple Music animated album covers on or off
-- A guide and script for installing the Spicetify community themes
-
-Unpack the archive and run `./install.sh`. It pairs well with [Spotify You](https://github.com/AquaDanCookie/Spotify-You), a Material You-style theme that takes its colours from the album cover.
+Unpack the archive and run `./install.sh`. It pairs well with [Spotify You](https://github.com/AquaDanCookie/Spotify-You), a Material You-style theme that takes its colours from the album cover. Its vibrant colours are now the main `Spotify You` scheme.

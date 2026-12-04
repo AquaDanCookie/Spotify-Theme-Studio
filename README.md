@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png?v=1" alt="Spotify Theme Studio with the Spotify You theme selected" width="49%">
-  <img src="docs/screenshot-themes.png?v=1" alt="Spotify Theme Studio previewing the Dribbblish Catppuccin Mocha scheme" width="49%">
+  <img src="docs/screenshot.png?v=2" alt="Spotify Theme Studio with the Spotify You theme and its three colour schemes" width="49%">
+  <img src="docs/screenshot-themes.png?v=2" alt="Spotify Theme Studio previewing the Dribbblish Catppuccin Mocha scheme" width="49%">
 </p>
 
 ---
@@ -38,7 +38,7 @@ you can compare colour schemes before you restart Spotify with one.
   opens Spotify again.
 - Switches Apple Music animated album covers on and off.
 
-![Preview, colour schemes and the animated covers switch](docs/preview-and-features.jpg?v=1)
+![Preview, colour schemes and the animated covers switch](docs/preview-and-features.jpg?v=2)
 
 ## Recommended theme: Spotify You
 
@@ -128,7 +128,7 @@ spicetify apply
 
 | Theme | Colour schemes | Extra setup |
 | --- | --- | --- |
-| Spotify You | 4 | Album colours need `spotifyYouDynamic.js` (the script enables it) |
+| Spotify You | 3 | Album colours need `spotifyYouDynamic.js` (the script enables it) |
 | Blossom | 1 | None |
 | BurntSienna | 1 | Install the [Montserrat](https://fonts.google.com/specimen/Montserrat) font |
 | Default | 1 | None |
