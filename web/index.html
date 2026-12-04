@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spotify Theme Studio</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Spotify Theme Studio</h1>
+        <p>Preview A Theme, Then Apply It.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="running-pill" class="pill">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="running-text">Checking Spotify</span>
+      </span>
+      <button id="restart-btn" class="btn ghost" type="button">Restart Spotify</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h2>Themes</h2>
+        <span id="theme-count" class="count"></span>
+      </div>
+      <div id="theme-list" class="theme-list" aria-label="Installed Themes"></div>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-head">
+        <div>
+          <div class="eyebrow">Selected Theme</div>
+          <h2 id="selected-theme">Loading...</h2>
+          <p id="selected-meta" class="muted">Reading Installed Themes</p>
+        </div>
+        <div class="stage-actions">
+          <div id="current-badge" class="current-badge">Current: Checking...</div>
+          <button id="apply-btn" class="btn primary" type="button" disabled>Apply &amp; Restart Spotify</button>
+        </div>
+      </div>
+
+      <div class="preview-panel">
+        <div class="preview-copy">
+          <div class="scheme-col">
+            <div class="eyebrow">Color Scheme</div>
+            <div class="scheme-title-row">
+              <h3 id="scheme-title">...</h3>
+              <span id="custom-badge" class="custom-badge" hidden>Custom</span>
+              <span id="dynamic-badge" class="dynamic-badge" hidden>Album Colors</span>
+            </div>
+            <p id="dynamic-note" class="dynamic-note" hidden>Colors Follow The Playing Album Cover. The Palette Below Is The Fallback Used Before A Cover Loads.</p>
+            <div id="scheme-list" class="scheme-list" aria-label="Color Schemes"></div>
+          </div>
+          <div class="palette-col">
+            <div class="palette-head">
+              <span>Palette</span>
+              <span id="scheme-count" class="muted"></span>
+            </div>
+            <div id="palette" class="palette"></div>
+          </div>
+          <p class="hint">Click a Color Swatch to Edit It. The Preview Is Drawn From The Selected Scheme In The Theme's <code>color.ini</code>.</p>
+        </div>
+
+        <div class="preview-stage">
+          <div id="mock" class="mock" aria-label="Generated Color Preview">
+            <div class="mock-side">
+              <div class="mock-brand"><span class="mock-brand-dot"></span><span class="mock-brand-line"></span></div>
+              <div class="mock-nav">
+                <span class="mock-nav-item active"></span>
+                <span class="mock-nav-item"></span>
+                <span class="mock-nav-item"></span>
+              </div>
+              <div class="mock-label"></div>
+              <div class="mock-row"><span class="mock-row-dot"></span><span class="mock-row-line"></span></div>
+              <div class="mock-row"><span class="mock-row-dot"></span><span class="mock-row-line"></span></div>
+              <div class="mock-row"><span class="mock-row-dot"></span><span class="mock-row-line"></span></div>
+              <div class="mock-row"><span class="mock-row-dot"></span><span class="mock-row-line"></span></div>
+              <div class="mock-row"><span class="mock-row-dot"></span><span class="mock-row-line"></span></div>
+            </div>
+            <div class="mock-main">
+              <div class="mock-search"><span class="mock-search-icon"></span><span class="mock-search-line"></span></div>
+              <div class="mock-hero">
+                <div class="mock-cover"></div>
+                <div class="mock-hero-copy">
+                  <span class="mock-kicker"></span>
+                  <span class="mock-title"></span>
+                  <span class="mock-sub"></span>
+                  <div class="mock-buttons">
+                    <span class="mock-play"></span>
+                    <span class="mock-heart"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="mock-grid">
+                <div class="mock-card"><span class="mock-card-art"></span><span class="mock-card-line"></span></div>
+                <div class="mock-card"><span class="mock-card-art"></span><span class="mock-card-line"></span></div>
+                <div class="mock-card"><span class="mock-card-art"></span><span class="mock-card-line"></span></div>
+                <div class="mock-card"><span class="mock-card-art"></span><span class="mock-card-line"></span></div>
+              </div>
+              <div class="mock-tracks">
+                <span class="mock-track"><span></span></span>
+                <span class="mock-track"><span></span></span>
+                <span class="mock-track"><span></span></span>
+              </div>
+            </div>
+            <div class="mock-right">
+              <div class="mock-right-cover"></div>
+              <span class="mock-right-title"></span>
+              <span class="mock-right-sub"></span>
+              <div class="mock-right-card"></div>
+              <div class="mock-right-lines"><span></span><span></span><span></span></div>
+            </div>
+            <div class="mock-player">
+              <div class="mock-now">
+                <span class="mock-art"></span>
+                <span class="mock-now-copy"><span></span><span></span></span>
+              </div>
+              <div class="mock-controls">
+                <span class="mock-ctl"></span>
+                <span class="mock-ctl play"></span>
+                <span class="mock-ctl"></span>
+              </div>
+              <div class="mock-progress"><span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-panel">
+        <div class="feature-copy">
+          <div class="eyebrow">Client Features</div>
+          <h3>Animated Covers <span class="feature-source">Apple Music</span></h3>
+          <p class="muted">Plays Apple Music Motion Artwork On Album Covers (The Playing Album, Album Pages And Album Cards) When Apple Has One. Each Cover Is Looked Up On Apple Music, Converted Once On This PC, Then Cached, So New Albums Take A Few Seconds The First Time.</p>
+          <p id="animated-status" class="feature-status"></p>
+        </div>
+        <label class="switch">
+          <input id="animated-toggle" type="checkbox" role="switch" disabled>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span id="animated-label" class="switch-label">Off</span>
+        </label>
+      </div>
+
+      <p class="fineprint">Applying Closes and Reopens Spotify. The Preview Uses The Selected Scheme's Colors.</p>
+    </section>
+  </main>
+
+  <div id="color-modal" class="color-modal" hidden>
+    <div class="color-modal-card" role="dialog" aria-modal="true" aria-labelledby="color-title">
+      <div class="color-modal-head">
+        <div>
+          <div class="eyebrow">Edit Color</div>
+          <h3 id="color-title">Main</h3>
+        </div>
+        <button id="color-close" class="btn ghost" type="button">Close</button>
+      </div>
+      <div class="color-modal-body">
+        <button id="color-preview" class="color-preview" type="button" aria-label="Open Color Picker"></button>
+        <div class="color-fields">
+          <label class="color-field">
+            <span>Picker</span>
+            <input id="color-picker" type="color" value="#1ed760">
+          </label>
+          <label class="color-field">
+            <span>Hex</span>
+            <input id="color-hex" type="text" value="#1ED760" maxlength="7" spellcheck="false" autocomplete="off">
+          </label>
+        </div>
+      </div>
+      <p class="color-note">Changes Apply When You Click <strong>Apply &amp; Restart Spotify</strong>. A Custom Copy of the Theme Is Saved.</p>
+      <div class="color-modal-actions">
+        <button id="color-reset" class="btn ghost" type="button">Reset</button>
+        <button id="color-done" class="btn primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>window.THEME_STUDIO_TOKEN = "__THEME_STUDIO_TOKEN__";</script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

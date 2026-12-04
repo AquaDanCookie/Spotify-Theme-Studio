@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts Spotify through spotify-launcher and re-applies Spicetify after Spotify updates.
+set -u
+
+LAUNCHER="$(command -v spotify-launcher || echo /usr/bin/spotify-launcher)"
+SPICETIFY="$(command -v spicetify || echo "$HOME/.spicetify/spicetify")"
+SPOTIFY_DIR="$HOME/.local/share/spotify-launcher/install/usr/share/spotify"
+STAMP="$HOME/.config/spicetify/.patched-version"
+LOG="$HOME/.config/spicetify/apply.log"
+
+# If Spotify is already running, just hand the URI over; don't patch live files.
+if pgrep -x spotify >/dev/null 2>&1; then
+    exec "$LAUNCHER" --skip-update "$@"
+fi
+
+# Let the launcher install any pending Spotify update without starting it.
+"$LAUNCHER" --no-exec >/dev/null 2>&1 || true
+
+current=$("$SPOTIFY_DIR/spotify" --version 2>/dev/null | head -n 1 | awk '{print $3}' | tr -d ',')
+
+if [ -z "$current" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$current" ]; then
+    "$SPICETIFY" backup apply >>"$LOG" 2>&1
+    printf '%s\n' "$current" > "$STAMP"
+fi
+
+exec "$LAUNCHER" --skip-update "$@"

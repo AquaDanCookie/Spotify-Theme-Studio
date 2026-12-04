@@ -1,0 +1,42 @@
+#!/bin/sh
+set -u
+
+BASE="$HOME/.local/share/spotify-theme-studio"
+URL="http://127.0.0.1:8791/"
+LOG="$BASE/server.log"
+
+printf '\033]0;Spotify Theme Studio - %s\007' "$URL"
+
+# One Theme Studio server at a time. This Konsole window owns the new one.
+pkill -f "$BASE/server.py" 2>/dev/null || true
+
+i=0
+while [ "$i" -lt 24 ]; do
+    if ! curl -fsS --max-time 1 "${URL}api/health" >/dev/null 2>&1; then
+        break
+    fi
+    sleep 0.25
+    i=$((i + 1))
+done
+
+if curl -fsS --max-time 1 "${URL}api/health" >/dev/null 2>&1; then
+    pkill -KILL -f "$BASE/server.py" 2>/dev/null || true
+    sleep 0.5
+fi
+
+# Open the UI once the server answers. This watcher exits on its own.
+(
+    i=0
+    while [ "$i" -lt 40 ]; do
+        if curl -fsS --max-time 1 "${URL}api/health" >/dev/null 2>&1; then
+            xdg-open "$URL" >/dev/null 2>&1
+            exit 0
+        fi
+        sleep 0.25
+        i=$((i + 1))
+    done
+) &
+
+# Foreground server: closing the Konsole window sends SIGHUP and stops it.
+python3 "$BASE/server.py" 2>&1 | tee -a "$LOG"
+echo "[theme-studio] Server stopped."
