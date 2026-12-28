@@ -7,5 +7,5 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 curl -fsSL --retry 3 -o python.zip "https://www.python.org/ftp/python/$version/python-$version-embed-amd64.zip"
 echo "$sha256  python.zip" | sha256sum -c -
 rm -rf python
-unzip -q python.zip -d python
+7z x -bd -opython python.zip >/dev/null
 rm python.zip
