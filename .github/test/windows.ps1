@@ -37,7 +37,10 @@ function Assert($Condition, [string]$Name) {
     Write-Host "ok  $Name"
 }
 function Run-Cmd([string]$File, [string]$Arguments = '') {
-    $process = Start-Process cmd.exe -ArgumentList "/d /c `"`"$File`" $Arguments <nul`"" -NoNewWindow -PassThru -Wait
+    $process = Start-Process cmd.exe -ArgumentList "/d /c `"`"$File`" $Arguments <nul`"" -NoNewWindow -PassThru
+    # -Wait would also wait for the covers helper that install.cmd starts. Reading Handle keeps ExitCode available.
+    $null = $process.Handle
+    if (-not $process.WaitForExit(240000)) { throw "FAILED: $File did not finish" }
     return $process.ExitCode
 }
 function Get-Health([string]$Url) {
