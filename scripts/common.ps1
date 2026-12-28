@@ -52,3 +52,17 @@ function Stop-Studio([string]$Studio) {
         }
     }
 }
+
+function Remove-Folder([string]$Path) {
+    # Windows can keep DLLs locked for a moment after their process has ended.
+    foreach ($attempt in 1..20) {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        try {
+            Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+            return
+        } catch {
+            if ($attempt -eq 20) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}

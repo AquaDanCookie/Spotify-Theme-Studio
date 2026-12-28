@@ -32,7 +32,7 @@ function New-Shortcut([string]$Path, [string]$Target, [string]$Arguments, [strin
 
 Stop-Studio $studio
 foreach ($old in 'python', 'web', 'scripts') {
-    if (Test-Path -LiteralPath "$studio\$old") { Remove-Item -LiteralPath "$studio\$old" -Recurse -Force }
+    Remove-Folder "$studio\$old"
 }
 New-Item -ItemType Directory -Force -Path "$studio\animated-covers", "$configDir\Extensions" | Out-Null
 Copy-Item -LiteralPath "$here\python", "$here\web", "$here\scripts" -Destination $studio -Recurse -Force

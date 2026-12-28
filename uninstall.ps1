@@ -25,6 +25,6 @@ if ($spicetify) {
 }
 
 # This also removes the converted covers in animated-covers\cache.
-if (Test-Path -LiteralPath $studio) { Remove-Item -LiteralPath $studio -Recurse -Force }
+Remove-Folder $studio
 Write-Host 'Spotify Theme Studio was removed.'
 exit 0
