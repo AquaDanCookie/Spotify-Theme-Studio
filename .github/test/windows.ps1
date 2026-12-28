@@ -65,8 +65,11 @@ function Post([string]$Path, $Body, [string]$Token) {
         $response = Invoke-WebRequest -UseBasicParsing -Method Post "$api$Path" -Body $json -ContentType 'application/json' -Headers @{ 'X-Theme-Studio-Token' = $Token } -TimeoutSec 60
         return @{ Status = [int]$response.StatusCode; Data = ($response.Content | ConvertFrom-Json) }
     } catch [Net.WebException] {
-        $reader = New-Object IO.StreamReader $_.Exception.Response.GetResponseStream()
-        return @{ Status = [int]$_.Exception.Response.StatusCode; Data = ($reader.ReadToEnd() | ConvertFrom-Json) }
+        # Windows PowerShell has already read the response stream, so rewind it.
+        $stream = $_.Exception.Response.GetResponseStream()
+        $stream.Position = 0
+        $text = (New-Object IO.StreamReader $stream).ReadToEnd()
+        return @{ Status = [int]$_.Exception.Response.StatusCode; Data = ($text | ConvertFrom-Json) }
     }
 }
 function Read-Config { return Get-Content -Raw -Encoding UTF8 "$config\config-xpui.ini" }
@@ -160,7 +163,7 @@ New-Item -ItemType Directory "$work\Local\Packages\SpotifyAB.SpotifyMusic_test" 
 Invoke-Item $menuLink
 Wait-Health "$api/api/health" | Out-Null
 $result = Post '/api/apply' @{ theme = 'Demo'; scheme = 'Base' } (Get-Token)
-Assert ($result.Status -eq 400 -and $result.Data.error -match 'Microsoft Store') 'the Microsoft Store version is explained'
+Assert ($result.Status -eq 400 -and $result.Data.error -match 'Microsoft Store') "the Microsoft Store version is explained: $($result.Status) $($result.Data.error)"
 
 Assert ((Run-Cmd "$studio\uninstall.cmd") -eq 0) 'uninstall.cmd succeeds'
 Assert (-not (Test-Path $studio)) 'the Studio folder is gone'
