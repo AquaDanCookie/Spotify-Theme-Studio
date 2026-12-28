@@ -487,7 +487,7 @@
     updateCurrentBadge();
     if (!state.themes.length) {
       el.selectedTheme.textContent = "No Themes Found";
-      el.selectedMeta.textContent = "Install a Theme Into ~/.config/spicetify/Themes and Reload.";
+      el.selectedMeta.textContent = "Install a Theme Into " + data.themesFolder + " and Reload.";
       return;
     }
     const preferred =

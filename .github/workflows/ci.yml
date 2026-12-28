@@ -10,17 +10,26 @@ permissions:
 
 jobs:
   checks:
-    name: Checks
-    runs-on: ubuntu-latest
+    name: Checks (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.x"]
+        exclude:
+          # The Windows version always runs on its bundled Python.
+          - os: windows-latest
+            python: "3.10"
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
 
@@ -32,12 +41,17 @@ jobs:
           for script in install.sh uninstall.sh scripts/install-themes.sh; do bash -n "$script"; done
           for script in bin/*; do sh -n "$script"; done
 
-      - name: Start the server and read a theme
+      - name: Install, use and uninstall the Studio (Linux)
+        if: runner.os == 'Linux'
+        run: .github/test/linux.sh .
+
+      - name: Prepare Python and ffmpeg
+        if: runner.os == 'Windows'
         run: |
-          export HOME="$RUNNER_TEMP/home" XDG_CONFIG_HOME="$RUNNER_TEMP/home/.config"
-          mkdir -p "$XDG_CONFIG_HOME/spicetify/Themes/Demo"
-          printf '[Base]\nmain = 121212\n' > "$XDG_CONFIG_HOME/spicetify/Themes/Demo/color.ini"
-          python server.py &
-          for _ in $(seq 20); do curl -fs http://127.0.0.1:8791/api/health && break; sleep 0.5; done
-          curl -fs http://127.0.0.1:8791/api/themes | grep -q '"name": "Demo"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:8791/api/restart)" = 403
+          .github/get-python.sh
+          choco install ffmpeg -y --no-progress
+
+      - name: Install, use and uninstall the Studio (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .github\test\windows.ps1 -Folder .

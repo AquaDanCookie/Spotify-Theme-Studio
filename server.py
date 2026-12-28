@@ -10,12 +10,16 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
+WINDOWS = os.name == "nt"
 HOME = Path.home()
 BASE = Path(__file__).resolve().parent
 WEB = BASE / "web"
@@ -25,6 +29,8 @@ def spicetify_dir() -> Path:
     custom = os.environ.get("SPICETIFY_CONFIG")
     if custom:
         return Path(custom)
+    if WINDOWS:
+        return Path(os.environ.get("APPDATA") or HOME / "AppData/Roaming") / "spicetify"
     return Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "spicetify"
 
 
@@ -40,10 +46,43 @@ EXTENSIONS_DIR = SPICETIFY_DIR / "Extensions"
 ANIMATED_EXTENSION = "appleAnimatedCovers.js"
 ANIMATED_SERVICE = "spotify-animated-covers.service"
 ANIMATED_HELPER = HOME / ".local/share/spotify-animated-covers/server.py"
+THEMES_LABEL = "~/.config/spicetify/Themes"
+
+if WINDOWS:
+    LOCAL_APPDATA = Path(os.environ.get("LOCALAPPDATA") or HOME / "AppData/Local")
+    # A terminal opened before Spicetify was installed has no PATH entry for it.
+    SPICETIFY = shutil.which("spicetify.exe") or str(LOCAL_APPDATA / "spicetify/spicetify.exe")
+    DEFAULT_SPOTIFY_DIR = Path(os.environ.get("APPDATA") or HOME / "AppData/Roaming") / "Spotify"
+    ANIMATED_HELPER = BASE / "animated-covers/server.py"
+    # install.ps1 creates the shortcut; enabling the helper copies it to the Startup folder.
+    ANIMATED_SHORTCUT = BASE / "animated-covers/Spotify Animated Covers.lnk"
+    ANIMATED_HEALTH = "http://127.0.0.1:8792/health"
+    THEMES_LABEL = r"%APPDATA%\spicetify\Themes"
+    STORE_MESSAGE = (
+        "Spotify is installed from the Microsoft Store, which Spicetify does not fully support. "
+        "Uninstall it and install Spotify from spotify.com/download/windows."
+    )
+    # The registry can map .js to text/plain.
+    mimetypes.add_type("text/javascript", ".js")
+
+# Without these flags each console program would flash a window.
+DETACHED: dict = (
+    {
+        "creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+        "stdin": subprocess.DEVNULL,
+    }
+    if WINDOWS
+    else {"start_new_session": True}
+)
+HIDDEN: dict = (
+    {"creationflags": subprocess.CREATE_NO_WINDOW, "stdin": subprocess.DEVNULL} if WINDOWS else {}
+)
 
 HOST = "127.0.0.1"
 PORT = 8791
 URL = f"http://{HOST}:{PORT}/"
+# Ignores proxy settings, which must not apply to the loopback address.
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 TOKEN = secrets.token_urlsafe(24)
 APPLY_LOCK = threading.Lock()
 STATIC_FILES = {"index.html", "style.css", "app.js", "favicon.svg", "favicon.ico"}
@@ -67,7 +106,7 @@ def parse_color_ini(path: Path) -> dict[str, dict[str, str]]:
     schemes: dict[str, dict[str, str]] = {}
     current: str | None = None
     try:
-        lines = path.read_text(errors="ignore").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
         return schemes
     for raw in lines:
@@ -104,14 +143,14 @@ def write_custom_color_ini(theme_dir: Path, colors: dict[str, str]) -> None:
     lines = ["[Custom]"]
     for key, value in colors.items():
         lines.append(f"{key} = {value.lstrip('#')}")
-    (theme_dir / "color.ini").write_text("\n".join(lines) + "\n")
+    (theme_dir / "color.ini").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def read_config() -> dict[str, str]:
     values: dict[str, str] = {}
     if not CONFIG.exists():
         return values
-    for raw in CONFIG.read_text(errors="ignore").splitlines():
+    for raw in CONFIG.read_text(encoding="utf-8", errors="ignore").splitlines():
         if "=" in raw:
             key, value = raw.split("=", 1)
             values[key.strip()] = value.strip()
@@ -124,6 +163,9 @@ def read_current() -> tuple[str, str]:
 
 
 def spotify_running() -> bool:
+    if WINDOWS:
+        result = run_command(["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/FO", "CSV", "/NH"], timeout=10)
+        return '"spotify.exe"' in result.stdout.lower()
     return subprocess.run(
         ["pgrep", "-x", "spotify"],
         stdout=subprocess.DEVNULL,
@@ -132,7 +174,36 @@ def spotify_running() -> bool:
     ).returncode == 0
 
 
+def windows_spotify_exe() -> Path:
+    configured = read_config().get("spotify_path")
+    if configured and "SpotifyAB.SpotifyMusic" not in configured:
+        binary = Path(os.path.expandvars(configured)) / "Spotify.exe"
+        if binary.is_file():
+            return binary
+    return DEFAULT_SPOTIFY_DIR / "Spotify.exe"
+
+
+def only_store_spotify() -> bool:
+    return not windows_spotify_exe().is_file() and any(
+        (LOCAL_APPDATA / "Packages").glob("SpotifyAB.SpotifyMusic_*")
+    )
+
+
+def windows_spotify_version() -> str:
+    # Spotify.exe has no --version on Windows, it would open the client.
+    configured = read_config().get("prefs_path")
+    prefs = Path(configured) if configured else DEFAULT_SPOTIFY_DIR / "prefs"
+    try:
+        text = prefs.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    match = re.search(r'^app\.last-launched-version="([^"]+)"', text, re.M)
+    return match.group(1) if match else ""
+
+
 def spotify_version() -> str:
+    if WINDOWS:
+        return windows_spotify_version()
     configured = read_config().get("spotify_path")
     binary = (Path(configured) if configured else DEFAULT_SPOTIFY_DIR) / "spotify"
     if not binary.exists():
@@ -156,14 +227,29 @@ def run_command(command: list[str], timeout: int = 180) -> subprocess.CompletedP
         command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         check=False,
+        **HIDDEN,
     )
 
 
 def stop_spotify() -> bool:
     if not spotify_running():
         return False
+    if WINDOWS:
+        # A plain taskkill only closes the window, which can leave Spotify in the tray.
+        run_command(["taskkill", "/IM", "Spotify.exe"], timeout=10)
+        deadline = time.time() + 3
+        while time.time() < deadline and spotify_running():
+            time.sleep(0.25)
+        for _ in range(8):
+            if not spotify_running():
+                return True
+            run_command(["taskkill", "/F", "/IM", "Spotify.exe"], timeout=10)
+            time.sleep(0.25)
+        raise RuntimeError("Spotify could not be closed. Close it yourself and try again.")
     run_command(["pkill", "-TERM", "-x", "spotify"], timeout=10)
     deadline = time.time() + 6
     while time.time() < deadline:
@@ -176,6 +262,9 @@ def stop_spotify() -> bool:
 
 
 def spotify_command() -> list[str]:
+    if WINDOWS:
+        binary = windows_spotify_exe()
+        return [str(binary)] if binary.is_file() else []
     if WRAPPER.is_file():
         return [str(WRAPPER)]
     for name in ("spotify-launcher", "spotify"):
@@ -194,13 +283,33 @@ def launch_spotify() -> None:
         command,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,
+        **DETACHED,
     )
 
 
 def require_spicetify() -> None:
     if not Path(SPICETIFY).is_file():
         raise ValueError("Spicetify was not found. Install it from spicetify.app first.")
+    if WINDOWS and only_store_spotify():
+        raise ValueError(STORE_MESSAGE)
+
+
+def apply_command() -> list[str]:
+    # On Windows the Studio starts Spotify itself, so Spicetify must not start a second one.
+    return [str(SPICETIFY), "apply"] + (["--no-restart"] if WINDOWS else [])
+
+
+def remove_tree(path: Path) -> None:
+    if not WINDOWS:
+        shutil.rmtree(path)
+        return
+
+    def retry_writable(function, name, _error) -> None:
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+
+    # Cloned themes contain read-only .git files, which Windows refuses to delete.
+    shutil.rmtree(path, onexc=retry_writable)
 
 
 def build_theme_payload() -> dict:
@@ -220,6 +329,7 @@ def build_theme_payload() -> dict:
     theme, scheme = read_current()
     return {
         "themes": themes,
+        "themesFolder": THEMES_LABEL,
         "current": {"theme": theme, "scheme": scheme},
         "running": spotify_running(),
         "version": spotify_version(),
@@ -233,6 +343,7 @@ def apply_theme(theme: str, scheme: str, custom_colors: object = None) -> dict:
         or theme == "marketplace"
         or "/" in theme
         or "\\" in theme
+        or (WINDOWS and ":" in theme)
         or not theme_dir.is_dir()
     ):
         raise ValueError("Unknown theme.")
@@ -267,7 +378,7 @@ def apply_theme(theme: str, scheme: str, custom_colors: object = None) -> dict:
                 target_scheme = "Custom"
                 target_dir = THEMES_DIR / target_theme
                 if target_dir.exists():
-                    shutil.rmtree(target_dir)
+                    remove_tree(target_dir)
                 shutil.copytree(theme_dir, target_dir)
                 write_custom_color_ini(target_dir, merged)
 
@@ -284,13 +395,13 @@ def apply_theme(theme: str, scheme: str, custom_colors: object = None) -> dict:
             for command in (
                 [str(SPICETIFY), "config", "current_theme", target_theme],
                 [str(SPICETIFY), "config", "color_scheme", target_scheme],
-                [str(SPICETIFY), "apply"],
+                apply_command(),
             ):
                 result = run_command(command)
                 if result.returncode != 0:
                     raise RuntimeError((result.stderr or result.stdout or "Spicetify failed.").strip())
             version = spotify_version()
-            if version:
+            if version and not WINDOWS:
                 STAMP.write_text(version + "\n")
             print(
                 f"[theme] Applied {title_case(target_theme)} / {title_case(target_scheme)}",
@@ -322,7 +433,80 @@ def systemctl(*args: str) -> subprocess.CompletedProcess[str]:
     return run_command(["systemctl", "--user", *args], timeout=30)
 
 
+def startup_shortcut() -> Path:
+    # Asks Windows for the folder, since it can be redirected away from %APPDATA%.
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(260)
+    csidl_startup = 7
+    if ctypes.windll.shell32.SHGetFolderPathW(None, csidl_startup, None, 0, buffer) != 0:
+        raise RuntimeError("Windows did not return the Startup folder.")
+    return Path(buffer.value) / ANIMATED_SHORTCUT.name
+
+
+def helper_pid() -> int:
+    """Process id of the running covers helper, or 0."""
+    try:
+        with LOCAL_OPENER.open(ANIMATED_HEALTH, timeout=1) as response:
+            if response.headers.get("Server", "").startswith("AnimatedCovers/"):
+                return int(json.loads(response.read())["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return 0
+
+
+def find_ffmpeg() -> str | None:
+    links = LOCAL_APPDATA / "Microsoft/WinGet/Links/ffmpeg.exe"
+    return shutil.which("ffmpeg") or (str(links) if links.is_file() else None)
+
+
+def set_windows_helper(enabled: bool) -> None:
+    shortcut = startup_shortcut()
+    if not enabled:
+        shortcut.unlink(missing_ok=True)
+        pid = helper_pid()
+        if pid:
+            run_command(["taskkill", "/F", "/T", "/PID", str(pid)], timeout=10)
+        return
+    shortcut.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ANIMATED_SHORTCUT, shortcut)
+    if helper_pid():
+        return
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    subprocess.Popen(
+        [str(pythonw), "-X", "utf8", str(ANIMATED_HELPER)],
+        cwd=ANIMATED_HELPER.parent,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **DETACHED,
+    )
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        if helper_pid():
+            return
+        time.sleep(0.25)
+    raise RuntimeError("The animated covers helper did not start. See helper.log in its folder.")
+
+
+def windows_features_payload() -> dict:
+    available = (
+        (EXTENSIONS_DIR / ANIMATED_EXTENSION).is_file()
+        and ANIMATED_HELPER.is_file()
+        and ANIMATED_SHORTCUT.is_file()
+        and find_ffmpeg() is not None
+    )
+    return {
+        "animatedCovers": {
+            "available": available,
+            "enabled": ANIMATED_EXTENSION in enabled_extensions() and startup_shortcut().is_file(),
+            "running": helper_pid() != 0,
+        }
+    }
+
+
 def features_payload() -> dict:
+    if WINDOWS:
+        return windows_features_payload()
     has_systemd = shutil.which("systemctl") is not None
     available = (
         has_systemd
@@ -345,13 +529,17 @@ def set_animated_covers(enabled: object) -> dict:
     if not isinstance(enabled, bool):
         raise ValueError("Invalid request.")
     if enabled and not features_payload()["animatedCovers"]["available"]:
-        raise ValueError("Animated covers need ffmpeg, systemd and the helper files.")
+        needs = "ffmpeg" if WINDOWS else "ffmpeg, systemd"
+        raise ValueError(f"Animated covers need {needs} and the helper files.")
     require_spicetify()
     with APPLY_LOCK:
         print(f"[features] Animated covers {'on' if enabled else 'off'}", flush=True)
-        result = systemctl("enable" if enabled else "disable", "--now", ANIMATED_SERVICE)
-        if result.returncode != 0:
-            raise RuntimeError((result.stderr or result.stdout or "systemctl failed.").strip())
+        if WINDOWS:
+            set_windows_helper(enabled)
+        else:
+            result = systemctl("enable" if enabled else "disable", "--now", ANIMATED_SERVICE)
+            if result.returncode != 0:
+                raise RuntimeError((result.stderr or result.stdout or "systemctl failed.").strip())
         extension_on = ANIMATED_EXTENSION in enabled_extensions()
         was_running = False
         if extension_on != enabled:
@@ -359,7 +547,7 @@ def set_animated_covers(enabled: object) -> dict:
             try:
                 for command in (
                     [str(SPICETIFY), "config", "extensions", ANIMATED_EXTENSION + ("" if enabled else "-")],
-                    [str(SPICETIFY), "apply"],
+                    apply_command(),
                 ):
                     output = run_command(command)
                     if output.returncode != 0:
@@ -371,6 +559,8 @@ def set_animated_covers(enabled: object) -> dict:
 
 
 def restart_spotify() -> dict:
+    if WINDOWS and not spotify_command():
+        raise ValueError(STORE_MESSAGE if only_store_spotify() else "Spotify.exe was not found.")
     with APPLY_LOCK:
         print("[spotify] Restart requested", flush=True)
         stop_spotify()
@@ -456,7 +646,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/":
             print(f"[browser] Opened {URL}", flush=True)
             try:
-                page = (WEB / "index.html").read_text()
+                page = (WEB / "index.html").read_text(encoding="utf-8")
             except OSError:
                 self.send_json({"error": "Theme Studio UI is missing."}, 500)
                 return
@@ -507,13 +697,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows this option would let two servers share the port.
+    allow_reuse_address = not WINDOWS
+
+
+def studio_running() -> bool:
+    try:
+        with LOCAL_OPENER.open(URL + "api/health", timeout=1) as response:
+            return response.headers.get("Server", "").startswith("ThemeStudio/")
+    except OSError:
+        return False
 
 
 def main() -> None:
     if not WEB.exists():
         raise SystemExit(f"Theme Studio UI not found at {WEB}")
+    open_page = WINDOWS and "--open" in sys.argv[1:]
+    if WINDOWS and studio_running():
+        print(f"Spotify Theme Studio is already running at {URL}", flush=True)
+        if open_page:
+            os.startfile(URL)
+        return
     with Server((HOST, PORT), Handler) as server:
+        if open_page:
+            os.startfile(URL)
         print("=" * 68, flush=True)
         print("Spotify Theme Studio", flush=True)
         print(f"URL: {URL}", flush=True)
@@ -524,4 +731,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except OSError as exc:
+        if not WINDOWS:
+            raise
+        print(f"Spotify Theme Studio could not start: {exc}", flush=True)
+        if "--open" in sys.argv[1:]:
+            input("Press Enter to close this window.")
+        raise SystemExit(1)

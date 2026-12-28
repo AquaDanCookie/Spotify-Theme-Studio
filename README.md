@@ -13,7 +13,7 @@
 <p align="center">
   <img alt="Python" src="https://emblem.xdan.cc/badge.svg?label=python&amp;message=3.10%2B&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%231ED760&amp;icon=python">
   <img alt="JavaScript" src="https://emblem.xdan.cc/badge.svg?label=javascript&amp;message=ES2020&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%231ED760&amp;icon=javascript">
-  <img alt="Platform" src="https://emblem.xdan.cc/badge.svg?label=platform&amp;message=Linux&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%231ED760&amp;icon=linux">
+  <img alt="Platform: Linux and Windows" src="https://emblem.xdan.cc/badge.svg?label=platform&amp;message=Linux%20%7C%20Windows&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%231ED760&amp;icon=linux">
   <img alt="License" src="https://emblem.xdan.cc/badge.svg?label=license&amp;message=MIT&amp;look=connected&amp;labelColor=%233D3D3D&amp;color=%231ED760&amp;icon=material-symbols:license">
 </p>
 
@@ -49,7 +49,10 @@ install script below sets it up for you.
 
 ## Requirements
 
-- Linux with the Spotify desktop client and [Spicetify](https://spicetify.app).
+Both systems need the Spotify desktop client and [Spicetify](https://spicetify.app).
+
+**Linux**
+
 - Python 3.10 or newer.
 - `git`, for the theme install script.
 - `ffmpeg` and a systemd user session, for animated covers.
@@ -57,11 +60,28 @@ install script below sets it up for you.
 Tested on CachyOS with Spicetify 2.46.7 and Spotify 1.3.8 installed through
 `spotify-launcher`. Flatpak and Snap installs have not been tested.
 
+**Windows**
+
+- 64-bit Windows 10 or 11. Python is included in the download, so you do not
+  need to install it.
+- Spotify from the [installer on spotify.com](https://www.spotify.com/download/windows/).
+  Spicetify does not fully support the Microsoft Store version. The Studio tells
+  you when it finds only that one, and does not apply themes to it.
+- `ffmpeg`, for animated covers: `winget install Gyan.FFmpeg`.
+
+The Windows version is tested in GitHub's Windows runner with Spicetify 2.46.7:
+installing, listing themes, saving a custom copy, closing and starting Spotify,
+the animated covers helper and uninstalling. Spotify itself and `spicetify apply`
+are replaced by stand-ins there, so applying a theme to a real Spotify client on
+Windows has not been tested.
+
 ## Install
 
-Download the latest archive from
-[Releases](https://github.com/AquaDanCookie/Spotify-Theme-Studio/releases), or
-clone the repository:
+### Linux
+
+Download `Spotify-Theme-Studio-<version>-linux.tar.gz` from
+[Releases](https://github.com/AquaDanCookie/Spotify-Theme-Studio/releases),
+unpack it and run `./install.sh`, or clone the repository:
 
 ```bash
 git clone https://github.com/AquaDanCookie/Spotify-Theme-Studio.git
@@ -71,6 +91,21 @@ cd Spotify-Theme-Studio
 
 Open **Spotify Theme Studio** from your app menu, or run `spotify-theme-studio`.
 It opens <http://127.0.0.1:8791/>. Closing its terminal window stops the server.
+
+### Windows
+
+1. Install [Spicetify](https://spicetify.app/docs/getting-started) if you do not
+   have it yet.
+2. Download `Spotify-Theme-Studio-<version>-x86_64-windows.zip` from
+   [Releases](https://github.com/AquaDanCookie/Spotify-Theme-Studio/releases) and
+   extract the whole zip.
+3. Double-click `install.cmd`. Windows may ask you to confirm because the file
+   came from the internet. Administrator rights are not needed, and Spicetify
+   refuses to run with them.
+
+Open **Spotify Theme Studio** from the Start menu. It opens
+<http://127.0.0.1:8791/> in your browser. Closing its console window stops the
+server.
 
 ## Install all the Spicetify themes
 
@@ -90,24 +125,38 @@ spicetify config prefs_path "$HOME/.config/spotify/prefs"
 spicetify backup apply
 ```
 
+On Windows, Spicetify finds Spotify by itself. Run Spotify once and sign in, then
+open PowerShell and run:
+
+```powershell
+spicetify backup apply
+```
+
 ### 2. Copy the themes
 
-From the Studio folder:
+From the Studio folder, on Linux:
 
 ```bash
 ./scripts/install-themes.sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+.\scripts\install-themes.cmd
 ```
 
 The script downloads both theme repositories, copies each theme into your
 Spicetify `Themes` folder, installs the Spotify You extension, and turns on
 `inject_css`, `replace_colors`, `inject_theme_js` and `overwrite_assets`.
 Themes you already have are left alone. Use `./scripts/install-themes.sh --update`
-to copy newer files over them.
+on Linux or `.\scripts\install-themes.cmd -Update` on Windows to copy newer files
+over them. The Windows script does not need `git`.
 
 <details>
 <summary>Manual commands instead of the script</summary>
 
-These copy over any theme folders with the same names.
+These copy over any theme folders with the same names. Linux:
 
 ```bash
 git clone --depth=1 https://github.com/spicetify/spicetify-themes.git
@@ -117,6 +166,21 @@ mkdir -p "$CONFIG/Themes" "$CONFIG/Extensions"
 for ini in spicetify-themes/*/color.ini; do cp -r "$(dirname "$ini")" "$CONFIG/Themes/"; done
 cp -r Spotify-You/SpotifyYou "$CONFIG/Themes/"
 cp Spotify-You/Extensions/spotifyYouDynamic.js "$CONFIG/Extensions/"
+spicetify config inject_css 1 replace_colors 1 inject_theme_js 1 overwrite_assets 1
+spicetify config extensions spotifyYouDynamic.js
+spicetify apply
+```
+
+Windows, in PowerShell with [Git](https://git-scm.com/download/win) installed:
+
+```powershell
+git clone --depth=1 https://github.com/spicetify/spicetify-themes.git
+git clone --depth=1 https://github.com/AquaDanCookie/Spotify-You.git
+$config = "$env:APPDATA\spicetify"
+New-Item -ItemType Directory -Force "$config\Themes", "$config\Extensions"
+Get-ChildItem spicetify-themes\*\color.ini | ForEach-Object { Copy-Item $_.DirectoryName "$config\Themes" -Recurse -Force }
+Copy-Item Spotify-You\SpotifyYou "$config\Themes" -Recurse -Force
+Copy-Item Spotify-You\Extensions\spotifyYouDynamic.js "$config\Extensions"
 spicetify config inject_css 1 replace_colors 1 inject_theme_js 1 overwrite_assets 1
 spicetify config extensions spotifyYouDynamic.js
 spicetify apply
@@ -145,7 +209,8 @@ spicetify apply
 | Turntable | 1 | `spicetify config extensions fullAppDisplay.js` |
 | Ziro | 16 | None |
 
-**Dribbblish** needs two lines under `[Patch]` in the file `spicetify -c` prints:
+**Dribbblish** needs two lines under `[Patch]` in the file `spicetify -c` prints
+(`%APPDATA%\spicetify\config-xpui.ini` on Windows):
 
 ```ini
 [Patch]
@@ -160,7 +225,8 @@ from Dribbblish. For Turntable, remove its extension afterwards with
 ### 4. Apply one
 
 Open the Studio, pick a theme and a colour scheme, and press
-**Apply & Restart Spotify**. From a terminal, the same thing is:
+**Apply & Restart Spotify**. From a terminal, on Linux or Windows, the same thing
+is:
 
 ```bash
 spicetify config current_theme Ziro color_scheme rose-pine
@@ -176,7 +242,12 @@ Switch **Animated Covers** on under Client Features. The Studio enables the
 - The helper looks up each album on Apple Music using its album and artist
   names. Those names are sent to Apple.
 - When Apple has motion artwork, the helper converts it once to a format
-  Spotify can play, and keeps it in `~/.cache/spotify-animated-covers/`.
+  Spotify can play, and keeps it in `~/.cache/spotify-animated-covers/`, or in
+  `animated-covers\cache` inside the Studio folder on Windows.
+- While the switch is on, the helper starts when you sign in: as a systemd user
+  service on Linux, and through a shortcut in your Startup folder on Windows. It
+  runs without a window on Windows and is not restarted if it stops. Switch
+  Animated Covers off and on to start it again.
 - It covers the playing album, open album pages and album cards. A new album
   takes a few seconds the first time. Albums without Apple motion artwork stay
   still.
@@ -184,6 +255,8 @@ Switch **Animated Covers** on under Client Features. The Studio enables the
   change on Apple's side can stop it working until it is updated.
 
 ## Files
+
+On Linux:
 
 | Path | Purpose |
 | --- | --- |
@@ -193,18 +266,34 @@ Switch **Animated Covers** on under Client Features. The Studio enables the
 | `~/.local/share/spotify-animated-covers/` | Animated covers helper |
 | `~/.config/systemd/user/spotify-animated-covers.service` | Helper service |
 
+On Windows:
+
+| Path | Purpose |
+| --- | --- |
+| `%LOCALAPPDATA%\Spotify Theme Studio\` | Studio server, web page, Python, animated covers helper and its cache |
+| `Spotify Theme Studio` in the Start menu | Launcher |
+| `Spotify Animated Covers` in the Startup folder | Starts the helper while animated covers are on |
+
 The server listens on `127.0.0.1` only.
 
 ## Uninstall
+
+On Linux:
 
 ```bash
 ./uninstall.sh
 ```
 
+On Windows, double-click `uninstall.cmd` in the extracted folder or in
+`%LOCALAPPDATA%\Spotify Theme Studio`.
+
 Your themes stay in place.
 
 ## Known limitations
 
+- The `spotify-spicetify` launcher, which re-applies Spicetify after a Spotify
+  update, is only for Linux with `spotify-launcher`. On Windows, run
+  `spicetify backup apply` when an update removes your theme.
 - Saving custom colours replaces the previous `<Theme> Custom` copy of that
   theme.
 - The community themes are maintained by their own authors. A new Spotify
@@ -214,7 +303,8 @@ Your themes stay in place.
 ## License
 
 MIT. See [LICENSE](LICENSE). The community themes have their own authors and are
-distributed under the licence in their repository.
+distributed under the licence in their repository. The Windows zip includes
+[Python](https://www.python.org), whose licence is in `python\LICENSE.txt`.
 
 Spotify is a trademark of Spotify AB, and Apple Music is a trademark of Apple
 Inc. This project is not affiliated with Spotify, Apple or the Spicetify project.

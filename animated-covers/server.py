@@ -13,7 +13,9 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -24,7 +26,10 @@ from pathlib import Path
 
 HOST = "127.0.0.1"
 PORT = 8792
+WINDOWS = os.name == "nt"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "spotify-animated-covers"
+if WINDOWS:
+    CACHE = Path(__file__).resolve().parent / "cache"
 INDEX_FILE = CACHE / "index.json"
 ALLOWED_ORIGINS = {"https://xpui.app.spotify.com", "xpui://xpui.app.spotify.com"}
 USER_AGENT = (
@@ -51,9 +56,17 @@ def log(message: str) -> None:
     print(f"[animated-covers] {message}", flush=True)
 
 
+def ffmpeg_command() -> list[str]:
+    if not WINDOWS:
+        return ["nice", "-n", "10", "ffmpeg"]
+    # winget adds its links folder to PATH only for programs started later.
+    links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/ffmpeg.exe"
+    return [shutil.which("ffmpeg") or str(links)]
+
+
 def load_index() -> dict:
     try:
-        return json.loads(INDEX_FILE.read_text())
+        return json.loads(INDEX_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -61,7 +74,7 @@ def load_index() -> dict:
 def save_index(index: dict) -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     tmp = INDEX_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(index))
+    tmp.write_text(json.dumps(index), encoding="utf-8")
     tmp.replace(INDEX_FILE)
 
 
@@ -276,13 +289,20 @@ def convert(source: str, apple_id: int) -> str:
         return name
     tmp = CACHE / f".{apple_id}.part.webm"
     command = [
-        "nice", "-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        *ffmpeg_command(), "-hide_banner", "-loglevel", "error", "-y",
         "-i", source, "-an", "-t", "90",
         "-vf", f"scale={OUTPUT_WIDTH}:-2",
         "-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1",
         "-b:v", "0", "-crf", "32", str(tmp),
     ]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+    options: dict = {}
+    if WINDOWS:
+        # The helper has no console, so ffmpeg would open one for every cover.
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        options["stdin"] = subprocess.DEVNULL
+    result = subprocess.run(
+        command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, check=False, **options
+    )
     if result.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 1000:
         tmp.unlink(missing_ok=True)
         raise RuntimeError("ffmpeg failed: " + (result.stderr or "").strip()[-300:])
@@ -362,7 +382,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/health":
-            self.send_json({"ok": True})
+            self.send_json({"ok": True, "pid": os.getpid()} if WINDOWS else {"ok": True})
         elif parsed.path == "/lookup":
             self.lookup(urllib.parse.parse_qs(parsed.query))
         elif parsed.path.startswith("/video/"):
@@ -446,17 +466,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     break
                 try:
                     self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
+                except ConnectionError:
                     return
                 remaining -= len(chunk)
 
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows this option would let two servers share the port.
+    allow_reuse_address = not WINDOWS
 
 
 def main() -> None:
+    if WINDOWS and Path(sys.executable).stem.lower() == "pythonw":
+        # pythonw.exe has no usable output streams.
+        log_file = Path(__file__).resolve().parent / "helper.log"
+        sys.stdout = sys.stderr = open(log_file, "w", encoding="utf-8")
     CACHE.mkdir(parents=True, exist_ok=True)
     for stale in CACHE.glob(".*.part.webm"):
         stale.unlink(missing_ok=True)
