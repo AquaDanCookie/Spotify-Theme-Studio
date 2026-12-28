@@ -145,6 +145,7 @@ Assert ((Read-Config) -notmatch 'appleAnimatedCovers') 'the extension is disable
 Post '/api/features' @{ animatedCovers = $true } $token | Out-Null
 $oldPid = (Wait-Health "$helper/health").pid
 Assert ((Run-Cmd "$Folder\install.cmd") -eq 0) 'installing over a running Studio succeeds'
+Assert (@(Get-Process Spotify -ErrorAction SilentlyContinue).Count -eq 1) 'an update leaves Spotify open'
 Assert ((Wait-Health "$helper/health").pid -ne $oldPid) 'an update restarts the helper'
 Stop-Process -Id (Wait-Health "$helper/health").pid -Force
 Start-Sleep 1

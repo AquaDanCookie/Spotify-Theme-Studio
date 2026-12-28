@@ -44,7 +44,11 @@ function Stop-Studio([string]$Studio) {
     $running = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
             Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
     foreach ($process in $running) {
-        & "$env:SystemRoot\System32\taskkill.exe" /F /T /PID $process.ProcessId | Out-Null
-        Wait-Process -Id $process.ProcessId -Timeout 10 -ErrorAction SilentlyContinue
+        # Not the whole process tree: Spotify and the browser are children of the server.
+        $converters = @(Get-CimInstance Win32_Process -Filter "Name = 'ffmpeg.exe' AND ParentProcessId = $($process.ProcessId)")
+        foreach ($id in @($process.ProcessId) + @($converters | ForEach-Object { $_.ProcessId })) {
+            Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+            Wait-Process -Id $id -Timeout 10 -ErrorAction SilentlyContinue
+        }
     }
 }
